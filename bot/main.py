@@ -69,6 +69,15 @@ def record_trade(row):
         w.writerow(row)
 
 
+def practice_pot(today):
+    """The bot trades a pretend $1,000 pot no matter what the Alpaca paper balance is.
+    Pot = $1,000 + every closed trade's profit. Also returns today's closed profit."""
+    rows = list(csv.DictReader(TRADES.open())) if TRADES.exists() else []
+    total = sum(float(r["pl"]) for r in rows)
+    today_pl = sum(float(r["pl"]) for r in rows if r["date"] == today)
+    return C.STARTING_EQUITY + total, today_pl
+
+
 def write_summary(equity):
     rows = list(csv.DictReader(TRADES.open())) if TRADES.exists() else []
     pls = [float(r["pl"]) for r in rows]
@@ -228,13 +237,15 @@ def run():
     iso = now.isocalendar()
     s = load_state(now.date().isoformat(), f"{iso[0]}-W{iso[1]}")
 
-    acct = trading.get_account()
-    equity, last_equity = float(acct.equity), float(acct.last_equity)
-    s["start_of_day_equity"] = s["start_of_day_equity"] or last_equity
-    s["week_start_equity"] = s["week_start_equity"] or last_equity
     held = {p.symbol: p for p in trading.get_all_positions()}
-
     settle_closed(trading, s, held)
+
+    # Size and limit everything off the pretend $1,000 pot, not the paper account's balance.
+    pot, closed_today = practice_pot(s["date"])
+    open_pl = sum(float(held[x].unrealized_pl) for x in s["open"] if x in held)
+    equity = pot + open_pl
+    s["start_of_day_equity"] = s["start_of_day_equity"] or round(pot - closed_today, 2)
+    s["week_start_equity"] = s["week_start_equity"] or s["start_of_day_equity"]
 
     if not rules.before(hm, C.CLOSE_OUT):
         if held or s["open"]:

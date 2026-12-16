@@ -32,8 +32,8 @@ To restart after a halt, set `"halted": false` in `state/state.json`.
 ## Setup
 
 1. Make a free account at [alpaca.markets](https://alpaca.markets) and open the **Paper Trading** dashboard.
-2. In the paper account, reset the balance to **$1,000** (Account settings, reset paper account).
-3. Generate paper API keys (Home page, API Keys, Generate).
+2. Any paper balance works. The bot sizes every trade from its own pretend $1,000 pot ($1,000 plus closed-trade profit), not from Alpaca's balance.
+3. Generate paper API keys: on the paper account's Home page, find the API Keys box on the right and click Generate New Keys. Copy both; the secret is shown only once.
 4. In this repo: Settings, Secrets and variables, Actions, New repository secret. Add `ALPACA_API_KEY` and `ALPACA_SECRET_KEY`.
 5. Make the repo public (Settings, General, Change visibility) so Actions minutes are free. The keys stay secret either way.
 6. Actions tab: enable workflows if asked, then run "Practice trading bot" once by hand to check it.
