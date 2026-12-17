@@ -1,0 +1,45 @@
+{
+  "candidates": {
+    "AMD": {
+      "or_high": 486.4,
+      "or_low": 472.25
+    },
+    "IREN": {
+      "or_high": 13.705,
+      "or_low": 13.15
+    },
+    "KLAC": {
+      "or_high": 149.55,
+      "or_low": 146.84
+    },
+    "NVDA": {
+      "or_high": 134.19,
+      "or_low": 130.41
+    },
+    "NVDL": {
+      "or_high": 10.585,
+      "or_low": 10.045
+    },
+    "SNDK": {
+      "or_high": 97.81,
+      "or_low": 93.62
+    },
+    "SOXL": {
+      "or_high": 41.575,
+      "or_low": 39.92
+    },
+    "TTMI": {
+      "or_high": 72.06,
+      "or_low": 70.49
+    }
+  },
+  "consecutive_losses": 0,
+  "date": "2026-12-17",
+  "halted": false,
+  "open": {},
+  "start_of_day_equity": 1000.0,
+  "traded": [],
+  "trades_today": 0,
+  "week": "2026-W51",
+  "week_start_equity": 1000.0
+}
