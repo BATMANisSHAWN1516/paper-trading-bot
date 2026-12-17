@@ -29,3 +29,9 @@ CLOSE_OUT = (15, 50)
 
 # Always considered when they have news or a gap, on top of the day's movers.
 WATCHLIST = ["CRDO", "TTMI", "FLEX", "KLAC", "AMKR", "MU", "AMD", "AVGO", "SHOP", "CHWY", "NKE", "AAPL", "MSFT", "AMZN", "META", "GOOGL", "TSLA"]
+
+# Never trade these: leveraged and inverse ETFs move 2-3x the market and break the 1% risk math.
+EXCLUDE = {"SOXL", "SOXS", "NVDL", "NVDX", "NVDU", "TQQQ", "SQQQ", "UPRO", "SPXU", "SPXL", "SPXS",
+           "TSLL", "TSLQ", "TSLZ", "LABU", "LABD", "FNGU", "FNGD", "TNA", "TZA", "UVXY", "SVXY",
+           "MSTU", "MSTX", "CONL", "AMDL", "AAPU", "METU", "GGLL", "AMZU", "MSFU", "BITX", "ETHU",
+           "TECL", "TECS", "USD", "SSO", "QLD", "YINN", "YANG", "BOIL", "KOLD", "NUGT", "DUST"}

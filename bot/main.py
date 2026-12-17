@@ -118,7 +118,7 @@ def pick_candidates(data, screener, news_client, now):
         pool += [a.symbol for a in actives.most_actives]
     except Exception as e:  # screener is optional
         log(f"screener unavailable: {e}")
-    pool = list(dict.fromkeys(p for p in pool if p.isalpha()))[:60]
+    pool = list(dict.fromkeys(p for p in pool if p.isalpha() and p not in C.EXCLUDE))[:60]
     snaps = data.get_stock_snapshot(StockSnapshotRequest(symbol_or_symbols=pool, feed=FEED))
     try:
         newsy = news_symbols(news_client, pool, now - timedelta(hours=24))
@@ -236,6 +236,7 @@ def run():
     hm = (now.hour, now.minute)
     iso = now.isocalendar()
     s = load_state(now.date().isoformat(), f"{iso[0]}-W{iso[1]}")
+    s["last_run"] = now.strftime("%Y-%m-%d %H:%M ET")  # shows in the repo how often GitHub really ran the bot
 
     held = {p.symbol: p for p in trading.get_all_positions()}
     settle_closed(trading, s, held)
