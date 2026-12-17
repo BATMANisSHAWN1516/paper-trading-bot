@@ -28,4 +28,4 @@ LAST_ENTRY = (14, 30)
 CLOSE_OUT = (15, 50)
 
 # Always considered when they have news or a gap, on top of the day's movers.
-WATCHLIST = ["MU", "AMD", "AVGO", "SHOP", "CHWY", "NKE", "LEN", "CCL", "AAPL", "MSFT", "AMZN", "META", "GOOGL", "TSLA"]
+WATCHLIST = ["CRDO", "TTMI", "FLEX", "KLAC", "AMKR", "MU", "AMD", "AVGO", "SHOP", "CHWY", "NKE", "AAPL", "MSFT", "AMZN", "META", "GOOGL", "TSLA"]
