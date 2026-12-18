@@ -66,7 +66,8 @@ def test_trailing_stop_sells_next_open():
     assert b.holdings == {}
 
 
-def test_market_below_average_moves_to_cash():
+def test_market_below_average_moves_to_cash(monkeypatch):
+    monkeypatch.setattr(C, "USE_MARKET_FILTER", True)
     b = Book(cash=0, holdings={"AAPL": {"shares": 1.0, "cost": 100.0, "entry_date": "2026-01-02", "high": 101.0}})
     b.decide({"AAPL": rising(300, step=0.004)}, list(reversed(rising(250))), rebalance=True)
     assert [(o["symbol"], o["side"]) for o in b.pending] == [("AAPL", "sell")]

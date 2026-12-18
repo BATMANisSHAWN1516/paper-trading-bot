@@ -97,15 +97,16 @@ def main(start="2016-01-01"):
         lines.append(f"| {name} | ${v[-1]:,.0f} | {total * 100:+.0f}% | {cagr * 100:+.1f}% | {dd * 100:.0f}% |")
     lines += ["", f"- Closed trades: {len(trades)}, winners: {len(wins)} ({len(wins) / max(len(trades), 1) * 100:.0f}%), "
               f"about {len(trades) / max(len(dates) / 252, 1):.0f} a year",
-              f"- Invested {invested / len(dates) * 100:.0f}% of days (the rest in cash because the market was below its 200-day average)",
+              f"- Holding stocks on {invested / len(dates) * 100:.0f}% of days",
               f"- Exits: " + ", ".join(f"{r} {sum(1 for t in trades if t['exit_reason'] == r)}"
                                        for r in sorted({t['exit_reason'] for t in trades})),
               "", "## By year", "", "| Year | Long-term trader | SPY |", "| --- | --- | --- |"]
-    variants = ["", "## Same rules with pieces turned off", "",
+    variants = ["", "## Other versions tried", "",
                 "| Version | End value | Per year | Worst drop | Trades |", "| --- | --- | --- | --- | --- |"]
     saved = (C.TRAILING_STOP, C.USE_MARKET_FILTER)
-    for name, trail, filt in [("No trailing stop", 1.0, True), ("No market filter", saved[0], False),
-                              ("Neither (just the monthly top 8)", 1.0, False)]:
+    for name, trail, filt in [("Without the 20% trailing stop", 1.0, saved[1]),
+                              ("With the market filter (cash when SPY is under its 200-day average)", saved[0], True),
+                              ("With the market filter, without the trailing stop", 1.0, True)]:
         C.TRAILING_STOP, C.USE_MARKET_FILTER = trail, filt
         d2, v2, t2, _ = simulate(bars, sessions, warmup)
         _, cagr, dd = stats(d2, v2)

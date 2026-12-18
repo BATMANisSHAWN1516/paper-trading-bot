@@ -1,8 +1,8 @@
 """Settings for the long-term practice trader. Change a number here to change the bot.
 
 Strategy in one line: once a month, hold the 8 strongest stocks of the last year (from a list of large,
-established companies spread across sectors), but only stocks that are above their 200-day average and
-only while the whole market (SPY) is above its own 200-day average. Otherwise sit in cash.
+established companies spread across sectors), but only stocks that are above their 200-day average.
+Sell a holding early if it falls 20% from its best close. Unfilled slots sit in cash.
 """
 
 STARTING_EQUITY = 1000.0     # its own pretend pot, separate from the day trader's
@@ -16,7 +16,7 @@ TRAILING_STOP = 0.20         # sell if a holding closes 20% below its best close
 SLIPPAGE = 0.0005            # pretend fills are 0.05% worse than the open price
 DRAWDOWN_HALT = 0.25         # stop buying (needs a person) if the pot falls 25% below its start
 MARKET = "SPY"
-USE_MARKET_FILTER = True     # go to cash when SPY is below its 200-day average
+USE_MARKET_FILTER = False    # True = go to cash when SPY is below its 200-day average (cost return in the 2017-2026 backtest)
 
 # Large, established companies across all 11 sectors. Includes the 14 from the monthly dividend watchlist.
 UNIVERSE = {
