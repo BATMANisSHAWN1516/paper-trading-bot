@@ -101,9 +101,20 @@ def main(start="2016-01-01"):
               f"- Exits: " + ", ".join(f"{r} {sum(1 for t in trades if t['exit_reason'] == r)}"
                                        for r in sorted({t['exit_reason'] for t in trades})),
               "", "## By year", "", "| Year | Long-term trader | SPY |", "| --- | --- | --- |"]
+    variants = ["", "## Same rules with pieces turned off", "",
+                "| Version | End value | Per year | Worst drop | Trades |", "| --- | --- | --- | --- | --- |"]
+    saved = (C.TRAILING_STOP, C.USE_MARKET_FILTER)
+    for name, trail, filt in [("No trailing stop", 1.0, True), ("No market filter", saved[0], False),
+                              ("Neither (just the monthly top 8)", 1.0, False)]:
+        C.TRAILING_STOP, C.USE_MARKET_FILTER = trail, filt
+        d2, v2, t2, _ = simulate(bars, sessions, warmup)
+        _, cagr, dd = stats(d2, v2)
+        variants.append(f"| {name} | ${v2[-1]:,.0f} | {cagr * 100:+.1f}% | {dd * 100:.0f}% | {len(t2)} |")
+    C.TRAILING_STOP, C.USE_MARKET_FILTER = saved
     yl, ys = yearly(dates, values), yearly(dates, spy)
     for y in yl:
         lines.append(f"| {y} | {yl[y] * 100:+.1f}% | {ys[y] * 100:+.1f}% |")
+    lines += variants
     lines += ["", "## Read this before trusting it", "",
               "- The stock list is today's big winners, picked with hindsight, so any strategy on it looks better "
               "than it would have in real time. Compare against the equal-amounts line above, which has the same bias.",
