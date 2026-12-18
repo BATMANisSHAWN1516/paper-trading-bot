@@ -29,6 +29,19 @@ GitHub Actions runs `bot/main.py` every 5 minutes on weekdays while the market i
 
 To restart after a halt, set `"halted": false` in `state/state.json`.
 
+## Long-term trader
+
+A second, slower bot (`bot/longterm.py`) with its own pretend $1,000 pot, to see if holding for months beats day trading. It **never sends orders**, not even paper ones: it reads Alpaca prices and keeps its own ledger, so it can't clash with the day trader's positions.
+
+- **When:** GitHub Actions runs it once each weekday at 9:30 PM UTC, after the close.
+- **What it holds:** once a month, the 8 strongest stocks of the last 12 months (leaving out the latest month) from 37 large companies across all 11 sectors, including the dividend watchlist. A stock must be above its 200-day average, and at most 2 come from one sector. Each starts at 1/8 of the pot; fractional shares are fine.
+- **When it sells:** a stock drops out of the top 8 at the monthly check, or closes 20% under its best close since it was bought. A holding that grows past 25% of the pot is trimmed back to 1/8.
+- **Fills:** decisions use a day's close; trades fill at the next day's open, 0.05% worse. Dividends are added as cash on their pay date.
+- **Halt:** stops buying if the pot falls 25% under $1,000. Set `"halted": false` in `state/longterm.json` to restart.
+- **Where to look:** `logs/longterm/summary.md` (value, holdings, and a side-by-side with the day trader and SPY), `logs/longterm/trades.csv`, `logs/longterm/runs.log`, and `logs/longterm/backtest.md` for how the rules did from 2017 to 2026.
+
+Settings are in `bot/lt_config.py`. To re-run the backtest, open the Actions tab, pick "Long-term backtest", then Run workflow.
+
 ## Setup
 
 1. Make a free account at [alpaca.markets](https://alpaca.markets) and open the **Paper Trading** dashboard.

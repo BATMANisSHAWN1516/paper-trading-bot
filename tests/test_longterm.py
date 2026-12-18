@@ -1,0 +1,110 @@
+from datetime import date, timedelta
+
+from bot import lt_config as C
+from bot.lt_rules import Book, market_ok, max_drawdown, momentum, pick_targets, sma
+from bot.lt_backtest import simulate
+
+
+def rising(n, start=100.0, step=0.001):
+    return [start * (1 + step) ** i for i in range(n)]
+
+
+def test_sma_and_momentum():
+    assert sma([1, 2, 3, 4], 2) == 3.5
+    assert sma([1], 2) is None
+    closes = list(range(1, 300))
+    # a year ago (index -253) to a month ago (index -22)
+    assert momentum(closes) == closes[-22] / closes[-253] - 1
+    assert momentum(closes[:100]) is None
+
+
+def test_market_filter():
+    assert market_ok(rising(250))
+    assert not market_ok(list(reversed(rising(250))))
+
+
+def test_picks_strongest_uptrends_with_sector_cap():
+    hist = {
+        "AAPL": rising(300, step=0.004), "MSFT": rising(300, step=0.003), "NVDA": rising(300, step=0.005),
+        "XOM": rising(300, step=0.001), "DUK": list(reversed(rising(300))),  # downtrend: never picked
+    }
+    picks = pick_targets(hist)
+    assert picks[:2] == ["NVDA", "AAPL"]  # only 2 Technology names allowed
+    assert "MSFT" not in picks and "DUK" not in picks and "XOM" in picks
+
+
+def test_top_eight_only():
+    syms = [s for s in C.SYMBOLS][:12]
+    hist = {s: rising(300, step=0.001 * (i + 1)) for i, s in enumerate(syms)}
+    assert len(pick_targets(hist)) <= C.MAX_HOLDINGS
+
+
+def test_buy_fills_next_open_with_slippage():
+    b = Book()
+    b.pending = [{"symbol": "AAPL", "side": "buy", "dollars": 125.0, "reason": "New pick"}]
+    b.fill({"AAPL": 100.0}, "2026-01-02")
+    h = b.holdings["AAPL"]
+    assert abs(h["cost"] - 100.05) < 1e-9
+    assert abs(b.cash - (1000 - h["shares"] * 100.05)) < 1e-6
+    assert b.pending == []
+
+
+def test_buys_scaled_down_to_cash():
+    b = Book(cash=100.0)
+    b.pending = [{"symbol": s, "side": "buy", "dollars": 100.0, "reason": "New pick"} for s in ("AAPL", "MSFT")]
+    b.fill({"AAPL": 10.0, "MSFT": 10.0}, "2026-01-02")
+    assert b.cash >= -1e-6
+    assert abs(b.holdings["AAPL"]["shares"] - b.holdings["MSFT"]["shares"]) < 1e-3
+
+
+def test_trailing_stop_sells_next_open():
+    b = Book(cash=0, holdings={"AAPL": {"shares": 1.0, "cost": 100.0, "entry_date": "2026-01-02", "high": 150.0}})
+    b.decide({"AAPL": [119.0]}, rising(250), rebalance=False)
+    assert b.pending == [{"symbol": "AAPL", "side": "sell", "shares": 1.0, "reason": "Trailing stop"}]
+    rows = b.fill({"AAPL": 118.0}, "2026-03-02")
+    assert rows[0]["pl"] == round(118.0 * (1 - C.SLIPPAGE) - 100.0, 2)
+    assert b.holdings == {}
+
+
+def test_market_below_average_moves_to_cash(monkeypatch):
+    monkeypatch.setattr(C, "USE_MARKET_FILTER", True)
+    b = Book(cash=0, holdings={"AAPL": {"shares": 1.0, "cost": 100.0, "entry_date": "2026-01-02", "high": 101.0}})
+    b.decide({"AAPL": rising(300, step=0.004)}, list(reversed(rising(250))), rebalance=True)
+    assert [(o["symbol"], o["side"]) for o in b.pending] == [("AAPL", "sell")]
+
+
+def test_trim_big_winner():
+    b = Book(cash=0, holdings={"AAPL": {"shares": 10.0, "cost": 10.0, "entry_date": "2026-01-02", "high": 100.0},
+                               "XOM": {"shares": 1.0, "cost": 100.0, "entry_date": "2026-01-02", "high": 100.0}})
+    hist = {"AAPL": rising(300, step=0.004), "XOM": rising(300, step=0.001)}
+    b.decide(hist, rising(250), rebalance=True)
+    trims = [o for o in b.pending if o["reason"] == "Trim to 1/8"]
+    assert trims and trims[0]["symbol"] == "AAPL"
+
+
+def test_split_keeps_value():
+    b = Book(cash=0, holdings={"NVDA": {"shares": 1.0, "cost": 1000.0, "entry_date": "x", "high": 1200.0}})
+    b.apply_split("NVDA", 10)
+    assert b.holdings["NVDA"]["shares"] == 10 and b.holdings["NVDA"]["cost"] == 100.0
+
+
+def test_halts_after_big_drop():
+    b = Book(cash=700.0)
+    notes = b.decide({}, rising(250), rebalance=True)
+    assert b.halted and any("HALTED" in n for n in notes)
+    assert not [o for o in b.pending if o["side"] == "buy"]
+
+
+def test_drawdown():
+    assert abs(max_drawdown([100, 120, 90, 130]) + 0.25) < 1e-9
+
+
+def test_simulation_runs_end_to_end():
+    d0 = date(2020, 1, 1)
+    sessions = [(d0 + timedelta(days=i)).isoformat() for i in range(700)]
+    syms = C.SYMBOLS[:10] + [C.MARKET]
+    bars = {s: {d: (p, p) for d, p in zip(sessions, rising(700, step=0.0005 * (i + 1)))} for i, s in enumerate(syms)}
+    dates, values, trades, invested = simulate(bars, sessions, C.MOMENTUM_DAYS + 1)
+    assert values[-1] > values[0]
+    assert invested > 0
+    assert all(v > 0 for v in values)
