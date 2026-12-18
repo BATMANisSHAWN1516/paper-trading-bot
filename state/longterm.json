@@ -1,0 +1,63 @@
+{
+  "book": {
+    "cash": 1000.0,
+    "dividends": 0.0,
+    "halted": false,
+    "holdings": {},
+    "pending": [
+      {
+        "dollars": 125.0,
+        "reason": "New pick",
+        "side": "buy",
+        "symbol": "TXN"
+      },
+      {
+        "dollars": 125.0,
+        "reason": "New pick",
+        "side": "buy",
+        "symbol": "MRK"
+      },
+      {
+        "dollars": 125.0,
+        "reason": "New pick",
+        "side": "buy",
+        "symbol": "KO"
+      },
+      {
+        "dollars": 125.0,
+        "reason": "New pick",
+        "side": "buy",
+        "symbol": "CVX"
+      },
+      {
+        "dollars": 125.0,
+        "reason": "New pick",
+        "side": "buy",
+        "symbol": "LLY"
+      },
+      {
+        "dollars": 125.0,
+        "reason": "New pick",
+        "side": "buy",
+        "symbol": "AAPL"
+      },
+      {
+        "dollars": 125.0,
+        "reason": "New pick",
+        "side": "buy",
+        "symbol": "MO"
+      },
+      {
+        "dollars": 125.0,
+        "reason": "New pick",
+        "side": "buy",
+        "symbol": "LMT"
+      }
+    ]
+  },
+  "last_run": "2026-12-18 16:47 ET",
+  "last_session": "2026-12-18",
+  "owed_dividends": [],
+  "spy_start": 727.39,
+  "started": "2026-12-18"
+}
