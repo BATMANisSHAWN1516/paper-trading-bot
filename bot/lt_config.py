@@ -1,0 +1,35 @@
+"""Settings for the long-term practice trader. Change a number here to change the bot.
+
+Strategy in one line: once a month, hold the 8 strongest stocks of the last year (from a list of large,
+established companies spread across sectors), but only stocks that are above their 200-day average and
+only while the whole market (SPY) is above its own 200-day average. Otherwise sit in cash.
+"""
+
+STARTING_EQUITY = 1000.0     # its own pretend pot, separate from the day trader's
+MAX_HOLDINGS = 8             # each new position starts at 1/8 of the pot
+MAX_PER_SECTOR = 2           # spread across sectors
+MAX_WEIGHT = 0.25            # trim a winner back to 1/8 if it grows past 25% of the pot
+TREND_DAYS = 200             # "uptrend" = price above its 200-day average
+MOMENTUM_DAYS = 252          # rank by the last 12 months' gain...
+MOMENTUM_SKIP = 21           # ...leaving out the most recent month (it tends to reverse)
+TRAILING_STOP = 0.20         # sell if a holding closes 20% below its best close since we bought it
+SLIPPAGE = 0.0005            # pretend fills are 0.05% worse than the open price
+DRAWDOWN_HALT = 0.25         # stop buying (needs a person) if the pot falls 25% below its start
+MARKET = "SPY"
+
+# Large, established companies across all 11 sectors. Includes the 14 from the monthly dividend watchlist.
+UNIVERSE = {
+    "Technology": ["AAPL", "MSFT", "NVDA", "AVGO", "TXN", "CSCO"],
+    "Communication": ["GOOGL", "META", "VZ"],
+    "Consumer discretionary": ["AMZN", "HD", "MCD"],
+    "Consumer staples": ["PG", "KO", "COST", "MO"],
+    "Health care": ["LLY", "JNJ", "ABBV", "MRK", "UNH"],
+    "Financials": ["JPM", "V", "MA", "MAIN"],
+    "Industrials": ["CAT", "LMT", "GE", "HON"],
+    "Energy": ["XOM", "CVX"],
+    "Utilities": ["DUK", "NEE"],
+    "Real estate": ["O", "PLD"],
+    "Materials": ["LIN", "SHW"],
+}
+SECTOR = {sym: sector for sector, syms in UNIVERSE.items() for sym in syms}
+SYMBOLS = list(SECTOR)

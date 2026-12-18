@@ -1,0 +1,40 @@
+name: Long-term practice trader
+
+on:
+  schedule:
+    # 9:30 PM UTC, Monday to Friday: after the 4 PM New York close in both winter and summer time.
+    - cron: "30 21 * * 1-5"
+  workflow_dispatch: {}
+
+concurrency:
+  group: trading-bot   # same group as the day trader so their saves never collide
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Check the rules
+        run: python -m pytest -q tests
+      - name: Run one daily pass
+        env:
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+        run: python -m bot.longterm
+      - name: Save state and logs
+        if: always()
+        run: |
+          git config user.name "trading-bot"
+          git config user.email "trading-bot@users.noreply.github.com"
+          git add state logs
+          git diff --cached --quiet || (git commit -m "Long-term run $(date -u +%Y-%m-%d) [skip ci]" && git pull --rebase && git push)
