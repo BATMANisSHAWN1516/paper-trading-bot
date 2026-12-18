@@ -1,45 +1,51 @@
 {
   "candidates": {
-    "AMD": {
-      "or_high": 486.4,
-      "or_low": 472.25
+    "AAPL": {
+      "or_high": 332.79,
+      "or_low": 326.41
     },
-    "IREN": {
-      "or_high": 13.705,
-      "or_low": 13.15
+    "AMZN": {
+      "or_high": 261.84,
+      "or_low": 258.94
     },
-    "KLAC": {
-      "or_high": 149.55,
-      "or_low": 146.84
+    "ANT": {
+      "or_high": 141.37,
+      "or_low": 136.165
     },
-    "NVDA": {
-      "or_high": 134.19,
-      "or_low": 130.41
+    "CHWY": {
+      "or_high": 26.37,
+      "or_low": 25.84
     },
-    "NVDL": {
-      "or_high": 10.585,
-      "or_low": 10.045
+    "META": {
+      "or_high": 714.75,
+      "or_low": 707.06
     },
-    "SNDK": {
-      "or_high": 97.81,
-      "or_low": 93.62
-    },
-    "SOXL": {
-      "or_high": 41.575,
-      "or_low": 39.92
-    },
-    "TTMI": {
-      "or_high": 72.06,
-      "or_low": 70.49
+    "MSFT": {
+      "or_high": 446.89,
+      "or_low": 441.84
     }
   },
   "consecutive_losses": 0,
-  "date": "2026-12-17",
+  "date": "2026-12-18",
   "halted": false,
-  "open": {},
+  "last_run": "2026-12-18 12:59 ET",
+  "open": {
+    "MSFT": {
+      "breakeven": false,
+      "entry": 447.34,
+      "opened": "2026-12-18T12:59:17.175277-05:00",
+      "order_id": "caf20bb6-9967-4ce8-8bd5-3201e58f6acc",
+      "orig_stop": 441.84,
+      "shares": 1,
+      "stop": 441.84,
+      "target": 458.34
+    }
+  },
   "start_of_day_equity": 1000.0,
-  "traded": [],
-  "trades_today": 0,
+  "traded": [
+    "MSFT"
+  ],
+  "trades_today": 1,
   "week": "2026-W51",
   "week_start_equity": 1000.0
 }
