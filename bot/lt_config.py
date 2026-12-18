@@ -16,6 +16,7 @@ TRAILING_STOP = 0.20         # sell if a holding closes 20% below its best close
 SLIPPAGE = 0.0005            # pretend fills are 0.05% worse than the open price
 DRAWDOWN_HALT = 0.25         # stop buying (needs a person) if the pot falls 25% below its start
 MARKET = "SPY"
+USE_MARKET_FILTER = True     # go to cash when SPY is below its 200-day average
 
 # Large, established companies across all 11 sectors. Includes the 14 from the monthly dividend watchlist.
 UNIVERSE = {

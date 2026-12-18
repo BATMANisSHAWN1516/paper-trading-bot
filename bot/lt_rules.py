@@ -143,7 +143,7 @@ class Book:
 
         if not rebalance:
             return notes
-        if not market_ok(market_closes):
+        if C.USE_MARKET_FILTER and not market_ok(market_closes):
             targets, why = [], "Market below its 200-day average"
             notes.append("Monthly check: market is below its 200-day average, moving to cash")
         else:
