@@ -1,11 +1,12 @@
 name: Practice trading bot
 
+# GitHub's 5-minute schedules are best-effort and were skipped almost all day on Dec 17, 18 and 21.
+# So instead of one short job every 5 minutes, one job starts in the morning and checks every
+# 5 minutes by itself until 4:05 PM New York time. The extra hourly triggers are back-ups: if the
+# morning one is late or dropped, the next one that fires starts the loop. Only one job runs at a time.
 on:
   schedule:
-    # Every 5 minutes, 9:30 AM to 4:00 PM New York time, Monday to Friday.
-    # GitHub schedules run in UTC, so this covers both winter (EST) and summer (EDT) hours;
-    # the bot checks Alpaca's market clock and does nothing when the market is closed.
-    - cron: "*/5 13-20 * * 1-5"
+    - cron: "20 13-20 * * 1-5"   # 8:20 AM to 3:20 PM EST (9:20 AM to 4:20 PM EDT), Monday to Friday
   workflow_dispatch: {}
 
 concurrency:
@@ -18,7 +19,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,15 +29,24 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Check the rules
         run: python -m pytest -q tests
-      - name: Run one pass
+      - name: Check every 5 minutes until the close
         env:
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-        run: python -m bot.main
-      - name: Save state and logs
-        if: always()
         run: |
           git config user.name "trading-bot"
           git config user.email "trading-bot@users.noreply.github.com"
-          git add state logs
-          git diff --cached --quiet || (git commit -m "Bot run $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]" && git pull --rebase && git push)
+          start=$(date +%s)
+          while true; do
+            now_et=$(TZ=America/New_York date +%H%M)
+            # The market opens at 9:30; nothing to do before 9:25.
+            if [ "$now_et" -ge 0925 ]; then
+              python -m bot.main || echo "bot pass failed, trying again in 5 minutes"
+              git add state logs
+              git diff --cached --quiet || (git commit -q -m "Bot run $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]" \
+                && git pull -q --rebase && git push -q) || echo "save failed, will retry next pass"
+            fi
+            # Stop after 4:05 PM New York time, or before GitHub's 6-hour job limit.
+            if [ "$now_et" -ge 1605 ] || [ $(( $(date +%s) - start )) -gt 20700 ]; then break; fi
+            sleep 300
+          done

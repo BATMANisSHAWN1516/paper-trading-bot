@@ -239,6 +239,14 @@ def run():
     s["last_run"] = now.strftime("%Y-%m-%d %H:%M ET")  # shows in the repo how often GitHub really ran the bot
 
     held = {p.symbol: p for p in trading.get_all_positions()}
+    # Safety net: a day trade must never be held overnight. If GitHub skipped the 3:50 PM run,
+    # sell anything left over from an earlier day as soon as the bot runs again.
+    for sym, t in s["open"].items():
+        if sym in held and t["opened"][:10] < now.date().isoformat():
+            trading.cancel_orders()
+            trading.close_position(sym)
+            log(f"{sym}: left over from {t['opened'][:10]} (missed close-out), sold now")
+    held = {p.symbol: p for p in trading.get_all_positions()}
     settle_closed(trading, s, held)
 
     # Size and limit everything off the pretend $1,000 pot, not the paper account's balance.
