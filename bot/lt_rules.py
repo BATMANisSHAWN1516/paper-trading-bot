@@ -3,6 +3,8 @@ and the tests all run exactly the same logic.
 
 Timing is honest: decisions use a day's closing prices, and the trades fill at the NEXT day's open.
 """
+import math
+
 from bot import lt_config as C
 
 
@@ -107,7 +109,7 @@ class Book:
                 continue  # skip; next rebalance will try again
             dollars = o["dollars"] * scale
             px = opens[sym] * (1 + C.SLIPPAGE)
-            shares = round(dollars / px, 4)
+            shares = math.floor(dollars / px * 10000) / 10000  # round down so cash never goes below zero
             if shares <= 0:
                 continue
             self.cash -= shares * px
