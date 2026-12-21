@@ -53,7 +53,7 @@ def test_buys_scaled_down_to_cash():
     b = Book(cash=100.0)
     b.pending = [{"symbol": s, "side": "buy", "dollars": 100.0, "reason": "New pick"} for s in ("AAPL", "MSFT")]
     b.fill({"AAPL": 10.0, "MSFT": 10.0}, "2026-01-02")
-    assert b.cash >= -1e-6
+    assert b.cash >= 0
     assert abs(b.holdings["AAPL"]["shares"] - b.holdings["MSFT"]["shares"]) < 1e-3
 
 
@@ -108,3 +108,10 @@ def test_simulation_runs_end_to_end():
     assert values[-1] > values[0]
     assert invested > 0
     assert all(v > 0 for v in values)
+
+
+def test_cash_never_negative_after_rounding():
+    b = Book(cash=1000.0)
+    b.pending = [{"symbol": s, "side": "buy", "dollars": 125.0, "reason": "New pick"} for s in C.SYMBOLS[:8]]
+    b.fill({s: 97.0 + i * 13.37 for i, s in enumerate(C.SYMBOLS[:8])}, "2026-01-02")
+    assert b.cash >= 0
