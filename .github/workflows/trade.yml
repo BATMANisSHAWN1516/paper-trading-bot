@@ -42,6 +42,10 @@ jobs:
             # The market opens at 9:30; nothing to do before 9:25.
             if [ "$now_et" -ge 0925 ]; then
               python -m bot.main || echo "bot pass failed, trying again in 5 minutes"
+              # Day trading is switched off: once the leftover position is sold, stop for the day.
+              if grep -q "DAY_TRADING_ENABLED = False" bot/config.py && grep -q '"open": {}' state/state.json; then
+                git add state logs; git diff --cached --quiet || (git commit -q -m "Bot run $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]" && git pull -q --rebase && git push -q); break
+              fi
               git add state logs
               git diff --cached --quiet || (git commit -q -m "Bot run $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]" \
                 && git pull -q --rebase && git push -q) || echo "save failed, will retry next pass"

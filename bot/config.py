@@ -1,5 +1,8 @@
 """Limits from Claude's day trading rulebook. Change a number here to change the bot."""
 
+# Shawn stopped day trading on Dec 21, 2026. While False the bot only sells anything still held, then does nothing.
+DAY_TRADING_ENABLED = False
+
 RISK_PER_TRADE = 0.01        # 1% of equity lost if the stop is hit
 MAX_POSITION = 0.50          # one position is at most 50% of equity
 MAX_TRADES_PER_DAY = 3

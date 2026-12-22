@@ -239,6 +239,14 @@ def run():
     s["last_run"] = now.strftime("%Y-%m-%d %H:%M ET")  # shows in the repo how often GitHub really ran the bot
 
     held = {p.symbol: p for p in trading.get_all_positions()}
+    if not C.DAY_TRADING_ENABLED:
+        if held:
+            trading.close_all_positions(cancel_orders=True)
+            log(f"Day trading stopped: sold what was left ({', '.join(held)}); the bot is now idle")
+        s["open"] = {}
+        save_state(s)
+        print("Day trading is turned off (DAY_TRADING_ENABLED = False).")
+        return
     # Safety net: a day trade must never be held overnight. If GitHub skipped the 3:50 PM run,
     # sell anything left over from an earlier day as soon as the bot runs again.
     for sym, t in s["open"].items():
