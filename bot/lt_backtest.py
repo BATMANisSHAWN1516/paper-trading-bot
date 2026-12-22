@@ -1,15 +1,18 @@
 """Replay the long-term rules over past years with the same code the live bot uses.
 
 Run: python -m bot.lt_backtest [start-date]   (needs ALPACA_API_KEY and ALPACA_SECRET_KEY)
-Prices are adjusted for splits and dividends, so dividends count as if reinvested.
+Uses split-adjusted prices plus the real cash dividends each stock paid, so dividend income is counted
+the same way the live bot counts it. Includes the monthly deposit and the move of profit into dividend stocks.
 """
 import os
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from alpaca.data.enums import Adjustment
 from alpaca.data.historical import StockHistoricalDataClient
+from alpaca.data.historical.corporate_actions import CorporateActionsClient
+from alpaca.data.requests import CorporateActionsRequest
 
 from bot import lt_config as C
 from bot.lt_data import ET, daily_bars
@@ -18,110 +21,123 @@ from bot.lt_rules import Book, max_drawdown
 OUT = Path(__file__).resolve().parent.parent / "logs" / "longterm" / "backtest.md"
 
 
-def simulate(bars, sessions, start_index):
-    """Returns (dates, equity values, closed trades, days invested)."""
-    syms = [s for s in C.SYMBOLS if s in bars]
-    closes = {s: [] for s in syms + [C.MARKET]}
-    book, dates, values, trades, invested = Book(), [], [], [], 0
-    for i, day in enumerate(sessions):
-        for s in closes:
-            if day in bars.get(s, {}):
-                closes[s].append(bars[s][day][1])
-        if i < start_index:
-            continue
-        opens = {s: bars[s][day][0] for s in closes if day in bars.get(s, {})}
-        trades += book.fill(opens, day)
-        prices = {s: c[-1] for s, c in closes.items() if c}
-        rebalance = i == start_index or day[:7] != sessions[i - 1][:7]
-        hist = {s: c for s, c in closes.items() if s != C.MARKET and day in bars.get(s, {})}
-        book.decide(hist, closes[C.MARKET], rebalance)
-        dates.append(day)
-        values.append(book.equity(prices))
-        invested += 1 if book.holdings else 0
-    return dates, values, trades, invested
-
-
-def buy_and_hold(bars, syms, dates):
-    """Equal dollars in each symbol on the first day, never touched."""
-    first = dates[0]
-    syms = [s for s in syms if first in bars.get(s, {})]
-    per = C.STARTING_EQUITY / len(syms)
-    shares = {s: per / bars[s][first][1] for s in syms}
-    last = {s: bars[s][first][1] for s in syms}
-    out = []
-    for d in dates:
-        for s in syms:
-            if d in bars[s]:
-                last[s] = bars[s][d][1]
-        out.append(sum(shares[s] * last[s] for s in syms))
+def dividends_by_day(ca, symbols, start, end):
+    """day -> [(symbol, dividend per share in today's split-adjusted shares)]."""
+    res = ca.get_corporate_actions(CorporateActionsRequest(symbols=symbols, start=start, end=end))
+    data = res.data if hasattr(res, "data") else {}
+    splits = [(a.symbol, a.ex_date.isoformat(), a.new_rate / a.old_rate)
+              for k in ("forward_splits", "reverse_splits") for a in data.get(k, [])]
+    out = {}
+    for a in data.get("cash_dividends", []):
+        ex = a.ex_date.isoformat()
+        factor = 1.0
+        for sym, sx, ratio in splits:
+            if sym == a.symbol and sx > ex:
+                factor *= ratio
+        out.setdefault(ex, []).append((a.symbol, float(a.rate) / factor))
     return out
 
 
-def stats(dates, values):
-    years = (datetime.fromisoformat(dates[-1]) - datetime.fromisoformat(dates[0])).days / 365.25
-    total = values[-1] / values[0] - 1
-    cagr = (values[-1] / values[0]) ** (1 / years) - 1 if years > 0 else 0
-    return total, cagr, max_drawdown(values)
+def simulate(bars, sessions, start_index, divs=None, sweep=None):
+    """Returns (dates, trading pot values, dividend portfolio values, closed trades, book)."""
+    saved = C.SWEEP_PROFITS
+    if sweep is not None:
+        C.SWEEP_PROFITS = sweep
+    try:
+        syms = [s for s in C.SYMBOLS if s in bars]
+        closes = {s: [] for s in syms + [C.MARKET]}
+        book, dates, values, income_values, trades = Book(), [], [], [], []
+        for i, day in enumerate(sessions):
+            for s in closes:
+                if day in bars.get(s, {}):
+                    closes[s].append(bars[s][day][1])
+            if i < start_index:
+                continue
+            for sym, rate in (divs or {}).get(day, []):
+                book.pay_dividend(sym, rate, day)  # owned before today's open
+            opens = {s: bars[s][day][0] for s in closes if day in bars.get(s, {})}
+            trades += book.fill(opens, day)
+            prices = {s: c[-1] for s, c in closes.items() if c}
+            rebalance = i == start_index or day[:7] != sessions[i - 1][:7]
+            hist = {s: c for s, c in closes.items() if s != C.MARKET and day in bars.get(s, {})}
+            book.decide(hist, closes[C.MARKET], rebalance, deposit=i != start_index)
+            dates.append(day)
+            values.append(book.equity(prices))
+            income_values.append(book.income_value(prices))
+        return dates, values, income_values, trades, book
+    finally:
+        C.SWEEP_PROFITS = saved
 
 
-def yearly(dates, values):
-    out, prev_year, prev_val = {}, dates[0][:4], values[0]
-    for d, v, nxt in zip(dates, values, dates[1:] + [None]):
-        if nxt is None or nxt[:4] != d[:4]:
-            out[d[:4]] = v / prev_val - 1
-            prev_val = v
-    return out
+def spy_with_deposits(spy_total_return, dates):
+    """Put the same money into SPY on the same days (dividends reinvested)."""
+    shares, out, put_in = 0.0, [], 0.0
+    for i, d in enumerate(dates):
+        px = spy_total_return.get(d, (None, None))[1]
+        if px and (i == 0 or d[:7] != dates[i - 1][:7]):
+            amt = C.STARTING_EQUITY if i == 0 else C.MONTHLY_DEPOSIT
+            shares += amt / px
+            put_in += amt
+        out.append(shares * px if px else (out[-1] if out else 0))
+    return out, put_in
 
 
 def main(start="2016-01-01"):
-    data = StockHistoricalDataClient(os.environ["ALPACA_API_KEY"], os.environ["ALPACA_SECRET_KEY"])
-    bars = daily_bars(data, C.SYMBOLS + [C.MARKET], datetime.fromisoformat(start).replace(tzinfo=ET),
-                      adjustment=Adjustment.ALL)
+    key, secret = os.environ["ALPACA_API_KEY"], os.environ["ALPACA_SECRET_KEY"]
+    data, ca = StockHistoricalDataClient(key, secret), CorporateActionsClient(key, secret)
+    t0 = datetime.fromisoformat(start).replace(tzinfo=ET)
+    bars = daily_bars(data, C.SYMBOLS + [C.MARKET], t0, adjustment=Adjustment.SPLIT)
+    spy_tr = daily_bars(data, [C.MARKET], t0, adjustment=Adjustment.ALL)[C.MARKET]
     sessions = sorted(bars[C.MARKET])
+    divs = dividends_by_day(ca, C.SYMBOLS, date.fromisoformat(start), date.fromisoformat(sessions[-1]))
+    first_div = min(divs) if divs else "none"
     warmup = C.MOMENTUM_DAYS + 1
-    dates, values, trades, invested = simulate(bars, sessions, warmup)
-    spy = buy_and_hold(bars, [C.MARKET], dates)
-    ew = buy_and_hold(bars, C.SYMBOLS, dates)
-    missing = [s for s in C.SYMBOLS if s not in bars]
 
-    rows = [("Long-term trader", values), ("Just holding SPY", spy), (f"Holding all {len(C.SYMBOLS)} stocks, equal amounts", ew)]
+    dates, pot, inc_vals, trades, book = simulate(bars, sessions, warmup, divs)
+    _, pot_keep, _, _, _ = simulate(bars, sessions, warmup, divs, sweep=False)
+    spy, put_in = spy_with_deposits(spy_tr, dates)
+    inc = book.income
+    total = pot[-1] + inc_vals[-1] + inc["paid"]
+    years = (datetime.fromisoformat(dates[-1]) - datetime.fromisoformat(dates[0])).days / 365.25
+
     wins = [t for t in trades if t["pl"] > 0]
     lines = [
         "# Long-term trader backtest", "",
-        f"From {dates[0]} to {dates[-1]}, starting with ${C.STARTING_EQUITY:,.0f}. Prices include dividends. "
-        "Trades fill at the next day's open with 0.05% slippage.", "",
-        "| | End value | Total | Per year | Worst drop |", "| --- | --- | --- | --- | --- |",
+        f"From {dates[0]} to {dates[-1]} ({years:.0f} years). Starts with ${C.STARTING_EQUITY:,.0f} and adds "
+        f"${C.MONTHLY_DEPOSIT:,.0f} every month, so ${put_in:,.0f} goes in over the whole run. "
+        "Each month, profit above the money put in moves into the 14 dividend stocks, and their dividends are "
+        "paid out as income. Trades fill at the next day's open with 0.05% slippage.", "",
+        "## Where the money ended up", "",
+        "| | Value at the end |", "| --- | --- |",
+        f"| Money put in | ${put_in:,.0f} |",
+        f"| Trading pot | ${pot[-1]:,.0f} |",
+        f"| Dividend portfolio (profit moved in: ${inc['moved_in']:,.0f}) | ${inc_vals[-1]:,.0f} |",
+        f"| Dividend income paid out | ${inc['paid']:,.0f} |",
+        f"| **Total** | **${total:,.0f}** |",
+        f"| Same deposits into SPY instead | ${spy[-1]:,.0f} |",
+        f"| Same rules, keeping profits in the trading pot | ${pot_keep[-1]:,.0f} |",
+        "", "## Dividend income by year", "", "| Year | Income | Dividend portfolio at year end |", "| --- | --- | --- |",
     ]
-    for name, v in rows:
-        total, cagr, dd = stats(dates, v)
-        lines.append(f"| {name} | ${v[-1]:,.0f} | {total * 100:+.0f}% | {cagr * 100:+.1f}% | {dd * 100:.0f}% |")
-    lines += ["", f"- Closed trades: {len(trades)}, winners: {len(wins)} ({len(wins) / max(len(trades), 1) * 100:.0f}%), "
-              f"about {len(trades) / max(len(dates) / 252, 1):.0f} a year",
-              f"- Holding stocks on {invested / len(dates) * 100:.0f}% of days",
-              f"- Exits: " + ", ".join(f"{r} {sum(1 for t in trades if t['exit_reason'] == r)}"
-                                       for r in sorted({t['exit_reason'] for t in trades})),
-              "", "## By year", "", "| Year | Long-term trader | SPY |", "| --- | --- | --- |"]
-    variants = ["", "## Other versions tried", "",
-                "| Version | End value | Per year | Worst drop | Trades |", "| --- | --- | --- | --- | --- |"]
-    saved = (C.TRAILING_STOP, C.USE_MARKET_FILTER)
-    for name, trail, filt in [("Without the 20% trailing stop", 1.0, saved[1]),
-                              ("With the market filter (cash when SPY is under its 200-day average)", saved[0], True),
-                              ("With the market filter, without the trailing stop", 1.0, True)]:
-        C.TRAILING_STOP, C.USE_MARKET_FILTER = trail, filt
-        d2, v2, t2, _ = simulate(bars, sessions, warmup)
-        _, cagr, dd = stats(d2, v2)
-        variants.append(f"| {name} | ${v2[-1]:,.0f} | {cagr * 100:+.1f}% | {dd * 100:.0f}% | {len(t2)} |")
-    C.TRAILING_STOP, C.USE_MARKET_FILTER = saved
-    yl, ys = yearly(dates, values), yearly(dates, spy)
-    for y in yl:
-        lines.append(f"| {y} | {yl[y] * 100:+.1f}% | {ys[y] * 100:+.1f}% |")
-    lines += variants
-    lines += ["", "## Read this before trusting it", "",
-              "- The stock list is today's big winners, picked with hindsight, so any strategy on it looks better "
-              "than it would have in real time. Compare against the equal-amounts line above, which has the same bias.",
+    by_year = {}
+    for m, v in inc["by_month"].items():
+        by_year[m[:4]] = by_year.get(m[:4], 0) + v
+    end_val = {}
+    for d, v in zip(dates, inc_vals):
+        end_val[d[:4]] = v
+    for y in sorted(end_val):
+        lines.append(f"| {y} | ${by_year.get(y, 0):,.2f} | ${end_val[y]:,.0f} |")
+    full_year = sorted(end_val)[-2] if len(end_val) > 1 else sorted(end_val)[-1]
+    months_paid = sorted({m for m in inc["by_month"] if m.startswith(full_year)})
+    lines += ["", f"- In {full_year}, dividends came in {len(months_paid)} of 12 months.",
+              f"- Closed trades: {len(trades)}, winners: {len(wins)} ({len(wins) / max(len(trades), 1) * 100:.0f}%)",
+              f"- Worst drop in the trading pot: {max_drawdown(pot) * 100:.0f}% (deposits soften this number)",
+              f"- Dividend data starts {first_div}.",
+              "", "## Read this before trusting it", "",
+              "- The stock list is today's big, successful companies, picked with hindsight, so this looks better "
+              "than it would have in real time.",
+              "- Moving profit out each month means less of it compounds in the trading pot. Compare the total with the "
+              "last row of the table: steady income now against a bigger pot later.",
               "- Past results don't predict future ones."]
-    if missing:
-        lines.append(f"- No data for: {', '.join(missing)}")
     text = "\n".join(lines) + "\n"
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(text)

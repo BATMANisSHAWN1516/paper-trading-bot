@@ -5,7 +5,8 @@ established companies spread across sectors), but only stocks that are above the
 Sell a holding early if it falls 20% from its best close. Unfilled slots sit in cash.
 """
 
-STARTING_EQUITY = 1000.0     # its own pretend pot, separate from the day trader's
+STARTING_EQUITY = 1000.0     # its own pretend pot
+MONTHLY_DEPOSIT = 500.0      # pretend money added at each monthly check (0 to turn off)
 MAX_HOLDINGS = 8             # each new position starts at 1/8 of the pot
 MAX_PER_SECTOR = 2           # spread across sectors
 MAX_WEIGHT = 0.25            # trim a winner back to 1/8 if it grows past 25% of the pot
@@ -32,5 +33,12 @@ UNIVERSE = {
     "Real estate": ["O", "PLD"],
     "Materials": ["LIN", "SHW"],
 }
+# Profits feed the dividend portfolio: at each monthly check, anything above the money put in is taken out of the
+# trading pot and used to buy the dividend stock the dividend portfolio holds least of. Their dividends
+# are paid out as income, not reinvested. Set SWEEP_PROFITS = False to let profits compound instead.
+SWEEP_PROFITS = True
+MIN_SWEEP = 10.0             # don't bother moving less than $10
+DIVIDEND_STOCKS = ["TXN", "HD", "JPM", "ABBV", "LMT", "CSCO", "MO", "MRK", "PG", "O", "MAIN", "XOM", "DUK", "VZ"]
+
 SECTOR = {sym: sector for sector, syms in UNIVERSE.items() for sym in syms}
 SYMBOLS = list(SECTOR)

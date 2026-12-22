@@ -58,21 +58,63 @@ def pick_targets(history, sectors=C.SECTOR):
 class Book:
     """The pretend account: cash, holdings and orders waiting for the next open."""
 
-    def __init__(self, cash=C.STARTING_EQUITY, holdings=None, pending=None, dividends=0.0, halted=False):
+    def __init__(self, cash=C.STARTING_EQUITY, holdings=None, pending=None, dividends=0.0, halted=False,
+                 income=None, contributed=None):
         self.cash = cash
         self.holdings = holdings or {}   # sym -> {shares, cost (avg price), entry_date, high}
         self.pending = pending or []     # [{symbol, side, shares|dollars, reason}]
-        self.dividends = dividends
+        self.dividends = dividends       # dividends paid on the trading pot's own holdings (kept as cash)
         self.halted = halted
+        # The dividend portfolio fed by trading profits: holdings, total moved in, dividends paid out.
+        self.income = income or {"holdings": {}, "moved_in": 0.0, "paid": 0.0, "by_month": {}}
+        self.moved = []                  # dividend stocks bought with profit at the last fill
+        self.contributed = contributed if contributed is not None else C.STARTING_EQUITY  # money put in
 
     def to_dict(self):
         return {"cash": round(self.cash, 4), "holdings": self.holdings, "pending": self.pending,
-                "dividends": round(self.dividends, 4), "halted": self.halted}
+                "dividends": round(self.dividends, 4), "halted": self.halted, "income": self.income,
+                "contributed": round(self.contributed, 2)}
 
     @classmethod
     def from_dict(cls, d):
         return cls(d.get("cash", C.STARTING_EQUITY), d.get("holdings"), d.get("pending"),
-                   d.get("dividends", 0.0), d.get("halted", False))
+                   d.get("dividends", 0.0), d.get("halted", False), d.get("income"),
+                   d.get("contributed", C.STARTING_EQUITY))
+
+    def income_value(self, prices):
+        return sum(h["shares"] * prices.get(s, h["cost"]) for s, h in self.income["holdings"].items())
+
+    def pay_dividend(self, sym, rate, day, shares_trading=None, shares_income=None):
+        """Credit a cash dividend of `rate` per share. Share counts default to what is held now.
+        Returns (to the trading pot, to dividend income)."""
+        st = shares_trading if shares_trading is not None else self.holdings.get(sym, {}).get("shares", 0)
+        si = shares_income if shares_income is not None else self.income["holdings"].get(sym, {}).get("shares", 0)
+        a, b = st * rate, si * rate
+        self.cash += a
+        self.dividends += a
+        self.income["paid"] += b
+        if b:
+            m = day[:7]
+            self.income["by_month"][m] = round(self.income["by_month"].get(m, 0) + b, 4)
+        return a, b
+
+    def _buy_income_stock(self, dollars, opens, day):
+        """Put moved profit into the dividend stock the dividend portfolio holds the least of."""
+        hold = self.income["holdings"]
+        choices = [s for s in C.DIVIDEND_STOCKS if s in opens]
+        if not choices or dollars <= 0:
+            return None
+        sym = min(choices, key=lambda s: (hold.get(s, {}).get("shares", 0) * opens[s], C.DIVIDEND_STOCKS.index(s)))
+        px = opens[sym] * (1 + C.SLIPPAGE)
+        shares = math.floor(dollars / px * 10000) / 10000
+        if shares <= 0:
+            return None
+        h = hold.setdefault(sym, {"shares": 0.0, "cost": px, "since": day})
+        h["cost"] = (h["cost"] * h["shares"] + px * shares) / (h["shares"] + shares)
+        h["shares"] = round(h["shares"] + shares, 6)
+        self.cash -= shares * px
+        self.income["moved_in"] += shares * px
+        return sym, shares, px
 
     def equity(self, prices):
         return self.cash + sum(h["shares"] * prices.get(s, h["cost"]) for s, h in self.holdings.items())
@@ -101,6 +143,11 @@ class Book:
             h["shares"] = round(h["shares"] - shares, 6)
             if h["shares"] <= 1e-6:
                 self.holdings.pop(sym)
+        self.moved = []
+        for o in [o for o in self.pending if o["side"] == "move"]:
+            got = self._buy_income_stock(min(o["dollars"], self.cash), opens, day)
+            if got:
+                self.moved.append(got)
         want = sum(o["dollars"] for o in buys if o["symbol"] in opens)
         scale = min(1.0, self.cash / want) if want > 0 else 0
         for o in buys:
@@ -123,7 +170,7 @@ class Book:
         self.pending = keep
         return closed
 
-    def decide(self, history, market_closes, rebalance):
+    def decide(self, history, market_closes, rebalance, deposit=True):
         """Look at today's closes and queue orders for the next open. Returns notes on what it decided."""
         notes = []
         prices = {s: c[-1] for s, c in history.items() if c}
@@ -138,10 +185,14 @@ class Book:
                 selling.add(sym)
                 notes.append(f"{sym}: closed {(px / h['high'] - 1) * 100:.1f}% under its best, selling at the open")
 
+        if rebalance and deposit and C.MONTHLY_DEPOSIT > 0:
+            self.cash += C.MONTHLY_DEPOSIT
+            self.contributed += C.MONTHLY_DEPOSIT
+            notes.append(f"Added the monthly ${C.MONTHLY_DEPOSIT:,.0f} deposit")
         equity = self.equity(prices)
-        if not self.halted and equity <= C.STARTING_EQUITY * (1 - C.DRAWDOWN_HALT):
+        if not self.halted and equity <= self.contributed * (1 - C.DRAWDOWN_HALT):
             self.halted = True
-            notes.append("HALTED: pot is 25% below its start. Set halted to false in state/longterm.json to restart.")
+            notes.append("HALTED: pot is 25% below the money put in. Set halted to false in state/longterm.json to restart.")
 
         if not rebalance:
             return notes
@@ -159,6 +210,13 @@ class Book:
                 selling.add(sym)
         if self.halted:
             return notes
+        move = equity - self.contributed if C.SWEEP_PROFITS else 0
+        if move >= C.MIN_SWEEP:
+            self.pending.append({"side": "move", "dollars": round(move, 2), "reason": "Profit to dividend stocks"})
+            notes.append(f"Moving ${move:,.2f} of profit into the dividend portfolio at the open")
+            equity -= move
+        else:
+            move = 0
         slot = equity / C.MAX_HOLDINGS
         for sym in targets:
             h = self.holdings.get(sym)
@@ -166,18 +224,29 @@ class Book:
                 continue
             if h is None:
                 self.pending.append({"symbol": sym, "side": "buy", "dollars": round(slot, 2), "reason": "New pick"})
-            elif h["shares"] * prices[sym] > C.MAX_WEIGHT * equity:
-                extra = h["shares"] - slot / prices[sym]
-                self.pending.append({"symbol": sym, "side": "sell", "shares": round(extra, 4), "reason": "Trim to 1/8"})
+                continue
+            value = h["shares"] * prices[sym]
+            # When profit is being moved out, sell each winner back down to its 1/8 share to pay for it.
+            if value > C.MAX_WEIGHT * equity or (move and value > slot * 1.02):
+                extra = math.floor((h["shares"] - slot / prices[sym]) * 10000) / 10000
+                if extra > 0:
+                    self.pending.append({"symbol": sym, "side": "sell", "shares": extra,
+                                         "reason": "Profit to dividend stocks" if move else "Trim to 1/8"})
         return notes
 
     def apply_split(self, sym, ratio):
         """ratio = new shares per old share (2.0 for a 2-for-1 split)."""
+        if ratio <= 0:
+            return
         h = self.holdings.get(sym)
-        if h and ratio > 0:
+        if h:
             h["shares"] = round(h["shares"] * ratio, 6)
             h["cost"] /= ratio
             h["high"] /= ratio
+        g = self.income["holdings"].get(sym)
+        if g:
+            g["shares"] = round(g["shares"] * ratio, 6)
+            g["cost"] /= ratio
 
 
 def max_drawdown(values):
