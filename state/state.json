@@ -1,51 +1,13 @@
 {
-  "candidates": {
-    "AAPL": {
-      "or_high": 332.79,
-      "or_low": 326.41
-    },
-    "AMZN": {
-      "or_high": 261.84,
-      "or_low": 258.94
-    },
-    "ANT": {
-      "or_high": 141.37,
-      "or_low": 136.165
-    },
-    "CHWY": {
-      "or_high": 26.37,
-      "or_low": 25.84
-    },
-    "META": {
-      "or_high": 714.75,
-      "or_low": 707.06
-    },
-    "MSFT": {
-      "or_high": 446.89,
-      "or_low": 441.84
-    }
-  },
+  "candidates": {},
   "consecutive_losses": 0,
-  "date": "2026-12-18",
+  "date": "2026-12-22",
   "halted": false,
-  "last_run": "2026-12-18 12:59 ET",
-  "open": {
-    "MSFT": {
-      "breakeven": false,
-      "entry": 447.34,
-      "opened": "2026-12-18T12:59:17.175277-05:00",
-      "order_id": "caf20bb6-9967-4ce8-8bd5-3201e58f6acc",
-      "orig_stop": 441.84,
-      "shares": 1,
-      "stop": 441.84,
-      "target": 458.34
-    }
-  },
-  "start_of_day_equity": 1000.0,
-  "traded": [
-    "MSFT"
-  ],
-  "trades_today": 1,
-  "week": "2026-W51",
-  "week_start_equity": 1000.0
+  "last_run": "2026-12-22 14:58 ET",
+  "open": {},
+  "start_of_day_equity": null,
+  "traded": [],
+  "trades_today": 0,
+  "week": "2026-W52",
+  "week_start_equity": null
 }
