@@ -6,7 +6,8 @@ Sell a holding early if it falls 20% from its best close. Unfilled slots sit in 
 """
 
 STARTING_EQUITY = 1000.0     # its own pretend pot
-MONTHLY_DEPOSIT = 500.0      # pretend money added at each monthly check (0 to turn off)
+MONTHLY_DEPOSIT = 0.0        # pretend money added at each monthly check (0 = none)
+GOAL_PER_MONTH = 500.0       # profit the trader aims to move into the dividend portfolio each month
 MAX_HOLDINGS = 8             # each new position starts at 1/8 of the pot
 MAX_PER_SECTOR = 2           # spread across sectors
 MAX_WEIGHT = 0.25            # trim a winner back to 1/8 if it grows past 25% of the pot
@@ -35,7 +36,7 @@ UNIVERSE = {
 }
 # Profits feed the dividend portfolio: at each monthly check, anything above the money put in is taken out of the
 # trading pot and used to buy the dividend stock the dividend portfolio holds least of. Their dividends
-# are paid out as income, not reinvested. Set SWEEP_PROFITS = False to let profits compound instead.
+# are reinvested in the dividend portfolio. Set SWEEP_PROFITS = False to let profits compound instead.
 SWEEP_PROFITS = True
 MIN_SWEEP = 10.0             # don't bother moving less than $10
 DIVIDEND_STOCKS = ["TXN", "HD", "JPM", "ABBV", "LMT", "CSCO", "MO", "MRK", "PG", "O", "MAIN", "XOM", "DUK", "VZ"]

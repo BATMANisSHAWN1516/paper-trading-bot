@@ -97,46 +97,49 @@ def main(start="2016-01-01"):
     _, pot_keep, _, _, _ = simulate(bars, sessions, warmup, divs, sweep=False)
     spy, put_in = spy_with_deposits(spy_tr, dates)
     inc = book.income
-    total = pot[-1] + inc_vals[-1] + inc["paid"]
+    total = pot[-1] + inc_vals[-1]
     years = (datetime.fromisoformat(dates[-1]) - datetime.fromisoformat(dates[0])).days / 365.25
-
+    keep_rate = (pot_keep[-1] / put_in) ** (1 / years) - 1 if not C.MONTHLY_DEPOSIT else None
     wins = [t for t in trades if t["pl"] > 0]
+    deposit_text = (f"adds ${C.MONTHLY_DEPOSIT:,.0f} every month, " if C.MONTHLY_DEPOSIT else "adds nothing after that, ")
     lines = [
         "# Long-term trader backtest", "",
-        f"From {dates[0]} to {dates[-1]} ({years:.0f} years). Starts with ${C.STARTING_EQUITY:,.0f} and adds "
-        f"${C.MONTHLY_DEPOSIT:,.0f} every month, so ${put_in:,.0f} goes in over the whole run. "
-        "Each month, profit above the money put in moves into the 14 dividend stocks, and their dividends are "
-        "paid out as income. Trades fill at the next day's open with 0.05% slippage.", "",
+        f"From {dates[0]} to {dates[-1]} ({years:.0f} years). Starts with ${C.STARTING_EQUITY:,.0f}, {deposit_text}"
+        f"so ${put_in:,.0f} goes in. Each month, profit above the money put in moves into the 14 dividend stocks, "
+        "and their dividends are reinvested there. Trades fill at the next day's open with 0.05% slippage.", "",
         "## Where the money ended up", "",
         "| | Value at the end |", "| --- | --- |",
         f"| Money put in | ${put_in:,.0f} |",
         f"| Trading pot | ${pot[-1]:,.0f} |",
-        f"| Dividend portfolio (profit moved in: ${inc['moved_in']:,.0f}) | ${inc_vals[-1]:,.0f} |",
-        f"| Dividend income paid out | ${inc['paid']:,.0f} |",
+        f"| Dividend portfolio (profit moved in: ${inc['moved_in']:,.0f}, dividends reinvested: ${inc['paid']:,.0f}) | ${inc_vals[-1]:,.0f} |",
         f"| **Total** | **${total:,.0f}** |",
-        f"| Same deposits into SPY instead | ${spy[-1]:,.0f} |",
+        f"| Same money into SPY instead | ${spy[-1]:,.0f} |",
         f"| Same rules, keeping profits in the trading pot | ${pot_keep[-1]:,.0f} |",
-        "", "## Dividend income by year", "", "| Year | Income | Dividend portfolio at year end |", "| --- | --- | --- |",
+        "", f"## Profit moved to dividends, against the ${C.GOAL_PER_MONTH:,.0f} a month goal", "",
+        "| Year | Profit moved | Per month | Dividends earned |", "| --- | --- | --- | --- |",
     ]
-    by_year = {}
+    moved, earned = {}, {}
+    for m, v in inc["moved_by_month"].items():
+        moved[m[:4]] = moved.get(m[:4], 0) + v
     for m, v in inc["by_month"].items():
-        by_year[m[:4]] = by_year.get(m[:4], 0) + v
-    end_val = {}
-    for d, v in zip(dates, inc_vals):
-        end_val[d[:4]] = v
-    for y in sorted(end_val):
-        lines.append(f"| {y} | ${by_year.get(y, 0):,.2f} | ${end_val[y]:,.0f} |")
-    full_year = sorted(end_val)[-2] if len(end_val) > 1 else sorted(end_val)[-1]
-    months_paid = sorted({m for m in inc["by_month"] if m.startswith(full_year)})
-    lines += ["", f"- In {full_year}, dividends came in {len(months_paid)} of 12 months.",
+        earned[m[:4]] = earned.get(m[:4], 0) + v
+    for y in sorted({d[:4] for d in dates}):
+        lines.append(f"| {y} | ${moved.get(y, 0):,.0f} | ${moved.get(y, 0) / 12:,.0f} | ${earned.get(y, 0):,.0f} |")
+    hit = sum(1 for v in inc["moved_by_month"].values() if v >= C.GOAL_PER_MONTH)
+    lines += ["",
+              f"- Months that moved ${C.GOAL_PER_MONTH:,.0f} or more: {hit} of {len({d[:7] for d in dates})}. Many months move "
+              "nothing, because the pot first has to climb back above the money put in after a drop.",
               f"- Closed trades: {len(trades)}, winners: {len(wins)} ({len(wins) / max(len(trades), 1) * 100:.0f}%)",
-              f"- Worst drop in the trading pot: {max_drawdown(pot) * 100:.0f}% (deposits soften this number)",
-              f"- Dividend data starts {first_div}.",
-              "", "## Read this before trusting it", "",
+              f"- Worst drop in the trading pot: {max_drawdown(pot) * 100:.0f}%",
+              f"- Dividend data starts {first_div}."]
+    if keep_rate:
+        need = C.GOAL_PER_MONTH * 12 / keep_rate
+        lines += [f"- These rules made about {keep_rate * 100:.1f}% a year when profits stayed in the pot. At that rate, "
+                  f"an average of ${C.GOAL_PER_MONTH:,.0f} a month takes a trading pot of about **${need:,.0f}**, "
+                  "and some years would still fall short or lose money."]
+    lines += ["", "## Read this before trusting it", "",
               "- The stock list is today's big, successful companies, picked with hindsight, so this looks better "
               "than it would have in real time.",
-              "- Moving profit out each month means less of it compounds in the trading pot. Compare the total with the "
-              "last row of the table: steady income now against a bigger pot later.",
               "- Past results don't predict future ones."]
     text = "\n".join(lines) + "\n"
     OUT.parent.mkdir(parents=True, exist_ok=True)

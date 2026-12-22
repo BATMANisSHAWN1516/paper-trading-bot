@@ -68,22 +68,26 @@ def write_summary(s, book, prices):
     inc_value = book.income_value(prices)
     year = s["last_session"][:4]
     inc_year = sum(v for m, v in inc["by_month"].items() if m.startswith(year))
+    month = s["last_session"][:7]
+    moved_month = inc["moved_by_month"].get(month, 0.0)
     lines = [
         "# Long-term practice trader", "",
         f"Updated {now_et():%a %b %d, %Y %I:%M %p} ET, prices as of the close on {s['last_session']}. "
         "Pretend money only; no orders are sent anywhere.", "",
-        f"- Started {s['started']} with ${C.STARTING_EQUITY:,.2f}, plus ${C.MONTHLY_DEPOSIT:,.0f} added each month",
+        f"- Started {s['started']} with ${C.STARTING_EQUITY:,.2f}" + (f", plus ${C.MONTHLY_DEPOSIT:,.0f} added each month" if C.MONTHLY_DEPOSIT else ""),
         f"- Money put in so far: ${book.contributed:,.2f}",
         f"- Trading pot now: **${eq:,.2f}**, of which cash ${book.cash:,.2f}",
         f"- Dividends paid to the trading pot: ${book.dividends:,.2f}",
         f"- Closed trades: {len(rows)}, winners: {len(wins)}",
         f"- Halted: {'yes' if book.halted else 'no'}", "",
         "## Dividend portfolio fed by profits", "",
-        "Each month, any profit above the money put in moves into the dividend stocks. Their dividends are paid out as income.", "",
+        f"Each month, any profit above the money put in moves into the dividend stocks, and their dividends are reinvested there. "
+        f"Goal: ${C.GOAL_PER_MONTH:,.0f} of profit a month.", "",
+        f"- Profit moved in {month}: ${moved_month:,.2f} of the ${C.GOAL_PER_MONTH:,.0f} goal",
         f"- Profit moved in so far: ${inc['moved_in']:,.2f}, worth ${inc_value:,.2f} now",
-        f"- Dividend income paid: ${inc['paid']:,.2f} in total, ${inc_year:,.2f} in {year}",
+        f"- Dividends earned and reinvested: ${inc['paid']:,.2f} in total, ${inc_year:,.2f} in {year}",
         f"- Trading pot plus dividend portfolio: ${eq + inc_value:,.2f} "
-        f"({(eq + inc_value) / book.contributed * 100 - 100:+.2f}% on the money put in), plus ${inc['paid']:,.2f} income",
+        f"({(eq + inc_value) / book.contributed * 100 - 100:+.2f}% on the money put in)",
         f"- Just holding SPY since {s['started']}: {spy_pct:+.2f}%",
         "", "## Holdings", "",
     ]
@@ -159,7 +163,7 @@ def run():
                 if a:
                     log(f"{d['symbol']}: dividend ${a:.2f} paid to the trading pot", day)
                 if b:
-                    log(f"{d['symbol']}: dividend ${b:.2f} paid as income from the dividend portfolio", day)
+                    log(f"{d['symbol']}: dividend ${b:.2f} earned by the dividend portfolio, reinvesting at the next open", day)
             for row in book.fill(opens, day):
                 append_csv(TRADES, TRADE_FIELDS, row)
                 log(f"{row['symbol']}: sold {row['shares']} at ${row['exit']:.2f} ({row['exit_reason']}), "

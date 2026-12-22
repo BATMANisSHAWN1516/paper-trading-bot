@@ -34,10 +34,11 @@ To restart after a halt, set `"halted": false` in `state/state.json`.
 A slower bot (`bot/longterm.py`) whose profits feed a dividend portfolio. It **never sends orders**, not even paper ones: it reads Alpaca prices and keeps its own pretend ledger in `state/longterm.json`.
 
 - **When:** GitHub Actions runs it once each weekday at 9:30 PM UTC, after the close.
-- **Money in:** starts with a pretend $1,000 and adds $500 at each monthly check (`MONTHLY_DEPOSIT`).
+- **Money in:** a pretend $1,000 (`STARTING_EQUITY`). `MONTHLY_DEPOSIT` can add money each month; it's 0 now.
+- **Goal:** earn $500 of profit a month (`GOAL_PER_MONTH`) for the dividend portfolio. The summary shows each month's progress.
 - **What it holds:** once a month, the 8 strongest stocks of the last 12 months (leaving out the latest month) from 37 large companies across all 11 sectors. A stock must be above its 200-day average, and at most 2 come from one sector. Each starts at 1/8 of the pot; fractional shares are fine.
 - **When it sells:** a stock drops out of the top 8, or closes 20% under its best close since it was bought. A holding past 25% of the pot is trimmed back to 1/8.
-- **Profit to dividends:** at each monthly check, anything the pot holds above the money put in is moved into the 14 dividend stocks from the monthly dividend watchlist, buying whichever one the dividend portfolio holds least of. Their dividends are counted as income, not reinvested. Set `SWEEP_PROFITS = False` to let profits compound instead.
+- **Profit to dividends:** at each monthly check, anything the pot holds above the money put in is moved into the 14 dividend stocks from the monthly dividend watchlist, buying whichever one the dividend portfolio holds least of. Their dividends are reinvested in the dividend portfolio. Set `SWEEP_PROFITS = False` to let profits compound instead.
 - **Fills:** decisions use a day's close; trades fill at the next day's open, 0.05% worse. Dividends are added on their pay date, and splits are handled.
 - **Halt:** stops buying if the pot falls 25% under the money put in. Set `"halted": false` in `state/longterm.json` to restart.
 - **Where to look:** `logs/longterm/summary.md`, `logs/longterm/trades.csv`, `logs/longterm/runs.log`, and `logs/longterm/backtest.md`.

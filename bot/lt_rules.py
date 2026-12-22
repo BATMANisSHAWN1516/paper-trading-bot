@@ -65,8 +65,11 @@ class Book:
         self.pending = pending or []     # [{symbol, side, shares|dollars, reason}]
         self.dividends = dividends       # dividends paid on the trading pot's own holdings (kept as cash)
         self.halted = halted
-        # The dividend portfolio fed by trading profits: holdings, total moved in, dividends paid out.
-        self.income = income or {"holdings": {}, "moved_in": 0.0, "paid": 0.0, "by_month": {}}
+        # The dividend portfolio fed by trading profits: holdings, profit moved in (total and by month),
+        # dividends earned (total and by month, reinvested at the next open) and cash waiting to reinvest.
+        self.income = income or {}
+        for k, v in {"holdings": {}, "moved_in": 0.0, "paid": 0.0, "by_month": {}, "moved_by_month": {}, "cash": 0.0}.items():
+            self.income.setdefault(k, v)
         self.moved = []                  # dividend stocks bought with profit at the last fill
         self.contributed = contributed if contributed is not None else C.STARTING_EQUITY  # money put in
 
@@ -82,7 +85,7 @@ class Book:
                    d.get("contributed", C.STARTING_EQUITY))
 
     def income_value(self, prices):
-        return sum(h["shares"] * prices.get(s, h["cost"]) for s, h in self.income["holdings"].items())
+        return self.income["cash"] + sum(h["shares"] * prices.get(s, h["cost"]) for s, h in self.income["holdings"].items())
 
     def pay_dividend(self, sym, rate, day, shares_trading=None, shares_income=None):
         """Credit a cash dividend of `rate` per share. Share counts default to what is held now.
@@ -93,13 +96,14 @@ class Book:
         self.cash += a
         self.dividends += a
         self.income["paid"] += b
+        self.income["cash"] += b
         if b:
             m = day[:7]
             self.income["by_month"][m] = round(self.income["by_month"].get(m, 0) + b, 4)
         return a, b
 
-    def _buy_income_stock(self, dollars, opens, day):
-        """Put moved profit into the dividend stock the dividend portfolio holds the least of."""
+    def _buy_income_stock(self, dollars, opens, day, reinvest=False):
+        """Put moved profit (or reinvested dividends) into the dividend stock the dividend portfolio holds least of."""
         hold = self.income["holdings"]
         choices = [s for s in C.DIVIDEND_STOCKS if s in opens]
         if not choices or dollars <= 0:
@@ -112,8 +116,13 @@ class Book:
         h = hold.setdefault(sym, {"shares": 0.0, "cost": px, "since": day})
         h["cost"] = (h["cost"] * h["shares"] + px * shares) / (h["shares"] + shares)
         h["shares"] = round(h["shares"] + shares, 6)
-        self.cash -= shares * px
-        self.income["moved_in"] += shares * px
+        if reinvest:
+            self.income["cash"] -= shares * px
+        else:
+            self.cash -= shares * px
+            self.income["moved_in"] += shares * px
+            m = day[:7]
+            self.income["moved_by_month"][m] = round(self.income["moved_by_month"].get(m, 0) + shares * px, 2)
         return sym, shares, px
 
     def equity(self, prices):
@@ -144,6 +153,8 @@ class Book:
             if h["shares"] <= 1e-6:
                 self.holdings.pop(sym)
         self.moved = []
+        if self.income["cash"] >= 1:
+            self._buy_income_stock(self.income["cash"], opens, day, reinvest=True)
         for o in [o for o in self.pending if o["side"] == "move"]:
             got = self._buy_income_stock(min(o["dollars"], self.cash), opens, day)
             if got:

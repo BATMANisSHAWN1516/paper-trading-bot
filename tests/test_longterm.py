@@ -100,7 +100,8 @@ def test_drawdown():
     assert abs(max_drawdown([100, 120, 90, 130]) + 0.25) < 1e-9
 
 
-def test_simulation_runs_end_to_end():
+def test_simulation_runs_end_to_end(monkeypatch):
+    monkeypatch.setattr(C, "MONTHLY_DEPOSIT", 500.0)
     d0 = date(2020, 1, 1)
     sessions = [(d0 + timedelta(days=i)).isoformat() for i in range(700)]
     syms = C.SYMBOLS[:10] + [C.MARKET]
@@ -151,3 +152,13 @@ def test_profit_move_sells_winners_down_to_pay_for_it():
     b = Book(cash=0, holdings={"AAPL": {"shares": 10.0, "cost": 10.0, "entry_date": "x", "high": 100.0}})
     b.decide({"AAPL": rising(300, step=0.004)}, rising(250), rebalance=True, deposit=False)
     assert [o["reason"] for o in b.pending if o["side"] == "sell"] == ["Profit to dividend stocks"]
+
+
+def test_dividend_portfolio_reinvests_its_dividends():
+    b = Book(cash=0)
+    b.income["holdings"]["MO"] = {"shares": 10.0, "cost": 50, "since": "x"}
+    b.pay_dividend("MO", 1.0, "2026-03-15")
+    assert b.income["cash"] == 10.0
+    b.fill({s: 50.0 for s in C.DIVIDEND_STOCKS}, "2026-03-16")
+    assert b.income["cash"] < 0.01 and b.income["moved_in"] == 0 and b.cash == 0
+    assert sum(h["shares"] for h in b.income["holdings"].values()) > 10.19
