@@ -24,7 +24,6 @@ TRADES = LOGS / "trades.csv"
 EQUITY = LOGS / "equity.csv"
 RUNLOG = LOGS / "runs.log"
 SUMMARY = LOGS / "summary.md"
-DAY_TRADES = ROOT / "logs" / "trades.csv"
 TRADE_FIELDS = ["date", "symbol", "shares", "entry", "exit", "pl", "pct", "held_since", "exit_reason"]
 
 
@@ -59,33 +58,37 @@ def corporate_actions(ca, symbols, start, end):
     return splits, divs
 
 
-def day_trader_pot():
-    if not DAY_TRADES.exists():
-        return C.STARTING_EQUITY
-    return C.STARTING_EQUITY + sum(float(r["pl"]) for r in csv.DictReader(DAY_TRADES.open()))
-
-
 def write_summary(s, book, prices):
     eq = book.equity(prices)
     rows = list(csv.DictReader(TRADES.open())) if TRADES.exists() else []
     wins = [r for r in rows if float(r["pl"]) > 0]
     spy_now, spy_start = prices.get(C.MARKET), s.get("spy_start")
     spy_pct = (spy_now / spy_start - 1) * 100 if spy_now and spy_start else 0.0
-    dt = day_trader_pot()
+    inc = book.income
+    inc_value = book.income_value(prices)
+    year = s["last_session"][:4]
+    inc_year = sum(v for m, v in inc["by_month"].items() if m.startswith(year))
+    month = s["last_session"][:7]
+    moved_month = inc["moved_by_month"].get(month, 0.0)
     lines = [
         "# Long-term practice trader", "",
         f"Updated {now_et():%a %b %d, %Y %I:%M %p} ET, prices as of the close on {s['last_session']}. "
         "Pretend money only; no orders are sent anywhere.", "",
-        f"- Started {s['started']} with ${C.STARTING_EQUITY:,.2f}",
-        f"- Value now: **${eq:,.2f} ({(eq / C.STARTING_EQUITY - 1) * 100:+.2f}%)**, of which cash ${book.cash:,.2f}",
-        f"- Dividends received: ${book.dividends:,.2f}",
+        f"- Started {s['started']} with ${C.STARTING_EQUITY:,.2f}" + (f", plus ${C.MONTHLY_DEPOSIT:,.0f} added each month" if C.MONTHLY_DEPOSIT else ""),
+        f"- Money put in so far: ${book.contributed:,.2f}",
+        f"- Trading pot now: **${eq:,.2f}**, of which cash ${book.cash:,.2f}",
+        f"- Dividends paid to the trading pot: ${book.dividends:,.2f}",
         f"- Closed trades: {len(rows)}, winners: {len(wins)}",
         f"- Halted: {'yes' if book.halted else 'no'}", "",
-        "## Compared with", "",
-        "| | Value | Change |", "| --- | --- | --- |",
-        f"| Long-term trader | ${eq:,.2f} | {(eq / C.STARTING_EQUITY - 1) * 100:+.2f}% |",
-        f"| Day trader (its own $1,000 pot) | ${dt:,.2f} | {(dt / C.STARTING_EQUITY - 1) * 100:+.2f}% |",
-        f"| Just holding SPY since {s['started']} | ${C.STARTING_EQUITY * (1 + spy_pct / 100):,.2f} | {spy_pct:+.2f}% |",
+        "## Dividend portfolio fed by profits", "",
+        f"Each month, any profit above the money put in moves into the dividend stocks, and their dividends are reinvested there. "
+        f"Goal: ${C.GOAL_PER_MONTH:,.0f} of profit a month.", "",
+        f"- Profit moved in {month}: ${moved_month:,.2f} of the ${C.GOAL_PER_MONTH:,.0f} goal",
+        f"- Profit moved in so far: ${inc['moved_in']:,.2f}, worth ${inc_value:,.2f} now",
+        f"- Dividends earned and reinvested: ${inc['paid']:,.2f} in total, ${inc_year:,.2f} in {year}",
+        f"- Trading pot plus dividend portfolio: ${eq + inc_value:,.2f} "
+        f"({(eq + inc_value) / book.contributed * 100 - 100:+.2f}% on the money put in)",
+        f"- Just holding SPY since {s['started']}: {spy_pct:+.2f}%",
         "", "## Holdings", "",
     ]
     if book.holdings:
@@ -96,9 +99,17 @@ def write_summary(s, book, prices):
                          f"{(px / h['cost'] - 1) * 100:+.1f}% | ${h['shares'] * px:,.2f} |")
     else:
         lines.append("All cash.")
+    if inc["holdings"]:
+        lines += ["", "## Dividend portfolio holdings", "", "| Stock | Shares | Cost | Price | Value |", "| --- | --- | --- | --- | --- |"]
+        for sym, h in sorted(inc["holdings"].items()):
+            px = prices.get(sym, h["cost"])
+            lines.append(f"| {sym} | {h['shares']:.4f} | ${h['cost']:,.2f} | ${px:,.2f} | ${h['shares'] * px:,.2f} |")
     if book.pending:
         lines += ["", "## Waiting for the next open", ""]
         for o in book.pending:
+            if o["side"] == "move":
+                lines.append(f"- Move ${o['dollars']:,.2f} of profit into the dividend portfolio")
+                continue
             amt = f"${o['dollars']:,.2f}" if o["side"] == "buy" else f"{o['shares']:.4f} shares"
             lines.append(f"- {o['side'].title()} {o['symbol']} ({amt}): {o['reason']}")
     SUMMARY.write_text("\n".join(lines) + "\n")
@@ -138,28 +149,34 @@ def run():
 
         if last is not None:  # the first day only sets the starting picks
             for sym, ex, ratio in splits:
-                if ex == day and sym in book.holdings:
+                if ex == day and (sym in book.holdings or sym in book.income["holdings"]):
                     book.apply_split(sym, ratio)
                     log(f"{sym}: {ratio:g}-for-1 split, shares adjusted", day)
             for sym, ex, pay, rate in divs:
-                h = book.holdings.get(sym)
-                if ex == day and h:  # owned before today's open
-                    owed.append({"symbol": sym, "pay": pay, "amount": round(h["shares"] * rate, 4)})
+                st = book.holdings.get(sym, {}).get("shares", 0)
+                si = book.income["holdings"].get(sym, {}).get("shares", 0)
+                if ex == day and (st or si):  # owned before today's open
+                    owed.append({"symbol": sym, "pay": pay, "rate": rate, "trading": st, "income": si})
             for d in [d for d in owed if d["pay"] <= day]:
-                book.cash += d["amount"]
-                book.dividends += d["amount"]
+                a, b = book.pay_dividend(d["symbol"], d["rate"], day, d.get("trading", 0), d.get("income", 0))
                 owed.remove(d)
-                log(f"{d['symbol']}: dividend ${d['amount']:.2f} received", day)
+                if a:
+                    log(f"{d['symbol']}: dividend ${a:.2f} paid to the trading pot", day)
+                if b:
+                    log(f"{d['symbol']}: dividend ${b:.2f} earned by the dividend portfolio, reinvesting at the next open", day)
             for row in book.fill(opens, day):
                 append_csv(TRADES, TRADE_FIELDS, row)
                 log(f"{row['symbol']}: sold {row['shares']} at ${row['exit']:.2f} ({row['exit_reason']}), "
                     f"profit ${row['pl']:+.2f}", day)
+            for sym, shares, px in book.moved:
+                log(f"{sym}: moved ${shares * px:.2f} of profit into the dividend portfolio ({shares} shares at ${px:.2f})", day)
             for sym, h in book.holdings.items():
                 if h["entry_date"] == day:
                     log(f"{sym}: bought {h['shares']} at ${h['cost']:.2f}", day)
 
         rebalance = last is None or prev is None or day[:7] != prev[:7]
-        for note in book.decide(hist, hist[C.MARKET], rebalance):
+        # No deposit on the very first day: the $1,000 start covers it.
+        for note in book.decide(hist, hist[C.MARKET], rebalance, deposit=last is not None):
             log(note, day)
         if last is None:
             s["started"], s["spy_start"] = day, prices[C.MARKET]
