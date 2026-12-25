@@ -1,49 +1,50 @@
 {
   "book": {
     "cash": -0.0481,
+    "contributed": 1000.0,
     "dividends": 0.0,
     "halted": false,
     "holdings": {
       "AAPL": {
         "cost": 336.3630975,
         "entry_date": "2026-12-21",
-        "high": 342.43,
+        "high": 345.67,
         "shares": 0.3716
       },
       "CVX": {
         "cost": 201.66078,
         "entry_date": "2026-12-21",
-        "high": 208.5,
+        "high": 209.73,
         "shares": 0.6199
       },
       "KO": {
         "cost": 93.0465,
         "entry_date": "2026-12-21",
-        "high": 93.59,
+        "high": 94.07,
         "shares": 1.3434
       },
       "LLY": {
         "cost": 1317.648495,
         "entry_date": "2026-12-21",
-        "high": 1329.23,
+        "high": 1349.81,
         "shares": 0.0949
       },
       "LMT": {
         "cost": 605.7026999999999,
         "entry_date": "2026-12-21",
-        "high": 620.56,
+        "high": 624.79,
         "shares": 0.2064
       },
       "MO": {
         "cost": 76.068015,
         "entry_date": "2026-12-21",
-        "high": 76.83,
+        "high": 77.42,
         "shares": 1.6433
       },
       "MRK": {
         "cost": 135.4677,
         "entry_date": "2026-12-21",
-        "high": 137.88,
+        "high": 138.86,
         "shares": 0.9227
       },
       "TXN": {
@@ -53,10 +54,18 @@
         "shares": 0.4199
       }
     },
+    "income": {
+      "by_month": {},
+      "cash": 0.0,
+      "holdings": {},
+      "moved_by_month": {},
+      "moved_in": 0.0,
+      "paid": 0.0
+    },
     "pending": []
   },
-  "last_run": "2026-12-23 20:40 ET",
-  "last_session": "2026-12-23",
+  "last_run": "2026-12-24 20:30 ET",
+  "last_session": "2026-12-24",
   "owed_dividends": [],
   "spy_start": 727.39,
   "started": "2026-12-18"
