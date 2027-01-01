@@ -14,7 +14,7 @@
       "CVX": {
         "cost": 201.66078,
         "entry_date": "2026-12-21",
-        "high": 215.13,
+        "high": 215.87,
         "shares": 0.6199
       },
       "KO": {
@@ -64,8 +64,8 @@
     },
     "pending": []
   },
-  "last_run": "2026-12-30 20:49 ET",
-  "last_session": "2026-12-30",
+  "last_run": "2026-12-31 20:59 ET",
+  "last_session": "2026-12-31",
   "owed_dividends": [],
   "spy_start": 727.39,
   "started": "2026-12-18"
